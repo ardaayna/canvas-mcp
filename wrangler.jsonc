@@ -1,0 +1,33 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "canvas-mcp",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-13",
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	"workers_dev": true,
+	"preview_urls": false,
+	// Wrangler creates this KV namespace on the first deploy and links it.
+	"kv_namespaces": [{ "binding": "OAUTH_KV" }],
+	// Workers AI Markdown Conversion, used only to read PDF and Excel course files.
+	// PDF and Excel conversion is free; image description is turned off in the code.
+	"ai": { "binding": "AI" },
+	"vars": {
+		// Your school's Canvas address, exactly as it shows in your browser, with nothing after the domain.
+		// Replace this placeholder before deploying, or every call fails.
+		"CANVAS_BASE_URL": "https://YOUR-SCHOOL.instructure.com",
+		// Only these hosts may receive sign-in results (Claude's own).
+		"ALLOWED_REDIRECT_HOSTS": "claude.ai,claude.com"
+	},
+	// Secrets, set with `npx wrangler secret put NAME` (never put them in this file):
+	//   CANVAS_TOKEN          your Canvas access token
+	//   ACCESS_ISSUER         the Issuer of your Cloudflare Access for SaaS (OIDC) app
+	//   ACCESS_CLIENT_ID      that app's Client ID
+	//   ACCESS_CLIENT_SECRET  that app's Client secret
+	//   ALLOWED_EMAILS        the email(s) allowed to connect, comma-separated
+	// Without all four ACCESS_/ALLOWED_ values, nobody can connect. See SETUP.md.
+	"observability": {
+		"enabled": true,
+		"head_sampling_rate": 1,
+		"traces": { "enabled": true }
+	}
+}

@@ -1,0 +1,30 @@
+{
+  "name": "canvas-mcp",
+  "version": "1.0.0",
+  "description": "Read-only Canvas LMS connector for Claude, as a Cloudflare Worker",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "types": "wrangler types",
+    "typecheck": "wrangler types && tsc -p .",
+    "test": "node --test test/*.test.ts",
+    "test:e2e": "bash test/e2e/run.sh"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "wrangler": "^4.173.1"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.4.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "0.36.0",
+    "fflate": "0.8.4",
+    "zod": "^4.6.7"
+  },
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ardaayna/canvas-mcp.git"
+  }
+}
