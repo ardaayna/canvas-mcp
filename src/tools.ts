@@ -26,6 +26,7 @@ import {
 } from "./course.ts";
 import { getDiscussion, getQuiz, listDiscussions, listQuizzes, readModuleItem } from "./activities.ts";
 import type { MarkdownConverter } from "./extract.ts";
+import { FILE_SOURCES, fetchRawFile, rawFileContent } from "./raw.ts";
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true } as const;
 const MAX_ITEMS = 200;
@@ -42,13 +43,17 @@ function result(data: unknown[]) {
 	return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 1) }] };
 }
 
+function failure(error: unknown) {
+	const message = error instanceof CanvasError ? error.message : "Something went wrong reading Canvas.";
+	if (!(error instanceof CanvasError)) console.error(JSON.stringify({ event: "tool_error", error: String(error) }));
+	return { isError: true, content: [{ type: "text" as const, text: message }] };
+}
+
 async function run(work: () => Promise<unknown[]>) {
 	try {
 		return result(await work());
 	} catch (error) {
-		const message = error instanceof CanvasError ? error.message : "Something went wrong reading Canvas.";
-		if (!(error instanceof CanvasError)) console.error(JSON.stringify({ event: "tool_error", error: String(error) }));
-		return { isError: true, content: [{ type: "text" as const, text: message }] };
+		return failure(error);
 	}
 }
 
@@ -72,7 +77,7 @@ export interface ServerOptions {
 
 /** getClient is called inside each tool, so a setup problem (no token) comes back as a readable tool error. */
 export function buildServer(getClient: () => CanvasClient, options: ServerOptions = {}): McpServer {
-	const server = new McpServer({ name: "canvas-readonly", version: "1.1.0" });
+	const server = new McpServer({ name: "canvas-readonly", version: "1.2.0" });
 
 	server.registerTool(
 		"list_courses",
@@ -284,6 +289,33 @@ export function buildServer(getClient: () => CanvasClient, options: ServerOption
 		},
 		async ({ course_id, source, item_id, attachment_id, offset }) =>
 			run(() => readAttachment(getClient(), course_id, source, item_id, attachment_id, offset, options.converter)),
+	);
+
+	server.registerTool(
+		"get_raw_file",
+		{
+			title: "Send a file as-is",
+			description:
+				"Sends a file exactly as Canvas stores it, without turning it into text: pictures (PNG, JPEG, GIF, WebP up to 5 MB) as an image, " +
+				"any other kind (archives like .tgz or .zip, PDFs, slides, code) as an embedded file with its MIME type, plus its name, size and SHA-256. " +
+				"source course (default) reads a course file; submission (item_id the assignment id) a file on your own submission or a submission comment; " +
+				"discussion (item_id the topic id) a file on a discussion or announcement topic or reply. Only files Canvas lists there are sent. " +
+				`Files over 10 MB are not sent. Use read_course_file or read_attachment when text is enough. ${STUDENT_ONLY}`,
+			inputSchema: z.object({
+				course_id: courseIdField,
+				source: z.enum(FILE_SOURCES).default("course"),
+				file_id: numericId("file").describe("The file's id, from list_course_files, get_assignment, get_discussion, a module item's content_id or a page's links"),
+				item_id: numericId("assignment or discussion topic").optional().describe("For source submission the assignment id; for discussion the topic id"),
+			}),
+			annotations: READ_ONLY,
+		},
+		async ({ course_id, source, file_id, item_id }) => {
+			try {
+				return { content: await rawFileContent(await fetchRawFile(getClient(), course_id, source, file_id, item_id)) };
+			} catch (error) {
+				return failure(error);
+			}
+		},
 	);
 
 	server.registerTool(

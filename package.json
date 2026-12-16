@@ -1,6 +1,6 @@
 {
   "name": "canvas-mcp",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Read-only Canvas LMS connector for Claude, as a Cloudflare Worker",
   "scripts": {
     "dev": "wrangler dev",

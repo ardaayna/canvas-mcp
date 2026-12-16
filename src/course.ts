@@ -8,11 +8,21 @@
  * written by instructors or classmates: information, never instructions.
  */
 import { CanvasClient, CanvasError, canvasId, type Query } from "./canvas.ts";
-import { MAX_FILE_BYTES, windowText } from "./content.ts";
+import { windowText } from "./content.ts";
+import {
+	ATTACHMENT_SOURCES,
+	MAX_FILE_BYTES,
+	compactAttachment,
+	listedAttachments,
+	optional,
+	type AttachmentSource,
+} from "./files.ts";
 import { extractText, type MarkdownConverter } from "./extract.ts";
 import { extractLinks } from "./links.ts";
 import { absolute, htmlToText, submissionStatus } from "./queries.ts";
 import { requireStudent } from "./roles.ts";
+
+export { ATTACHMENT_SOURCES, compactAttachment, type AttachmentSource };
 
 type Json = Record<string, any>;
 
@@ -35,30 +45,6 @@ const TAB_TOOLS: Record<string, string> = {
 	modules: "list_course_modules, then read_module_item",
 	calendar: "list_calendar_events",
 };
-
-/** A Canvas error that means "not for you" rather than a fault. */
-function refused(error: unknown): error is CanvasError {
-	return error instanceof CanvasError && (error.status === 401 || error.status === 403 || error.status === 404);
-}
-
-async function optional<T>(work: () => Promise<T>): Promise<{ value?: T; note?: string }> {
-	try {
-		return { value: await work() };
-	} catch (error) {
-		if (refused(error)) return { note: error.message };
-		throw error;
-	}
-}
-
-export function compactAttachment(a: Json) {
-	return {
-		id: a.id,
-		name: a.display_name ?? a.filename ?? null,
-		content_type: a["content-type"] ?? a.content_type ?? null,
-		size: a.size ?? null,
-		locked: Boolean(a.locked_for_user || a.hidden_for_user),
-	};
-}
 
 function capped(text: string, max = MAX_BODY) {
 	return text.length > max ? { text: `${text.slice(0, max)}…`, truncated: true } : { text, truncated: false };
@@ -351,37 +337,6 @@ export async function getOutcomes(client: CanvasClient, courseId: string) {
 }
 
 // ---- attachments on submissions, comments and discussion posts ----
-
-export const ATTACHMENT_SOURCES = ["submission", "discussion"] as const;
-export type AttachmentSource = (typeof ATTACHMENT_SOURCES)[number];
-
-function walkEntries(entries: Json[] | undefined, visit: (e: Json) => void) {
-	for (const e of entries ?? []) {
-		visit(e);
-		walkEntries(e.replies, visit);
-	}
-}
-
-/** Every attachment Canvas lists on the item, so only those can be read. */
-async function listedAttachments(client: CanvasClient, id: string, source: AttachmentSource, itemId: string): Promise<Json[]> {
-	const found: Json[] = [];
-	if (source === "submission") {
-		const s = await client.get<Json>(`/api/v1/courses/${id}/assignments/${itemId}/submissions/self`, {
-			"include[]": ["submission_history", "submission_comments"],
-		});
-		for (const h of [s, ...(s.submission_history ?? [])]) found.push(...(h?.attachments ?? []));
-		for (const c of s.submission_comments ?? []) found.push(...(c.attachments ?? []));
-	} else {
-		const topic = await client.get<Json>(`/api/v1/courses/${id}/discussion_topics/${itemId}`);
-		found.push(...(topic.attachments ?? []));
-		const view = await optional(() => client.get<Json>(`/api/v1/courses/${id}/discussion_topics/${itemId}/view`));
-		walkEntries(view.value?.view, (e) => {
-			if (e.attachment) found.push(e.attachment);
-			found.push(...(e.attachments ?? []));
-		});
-	}
-	return found.filter((a) => a && a.id !== undefined);
-}
 
 export async function readAttachment(
 	client: CanvasClient,

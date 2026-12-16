@@ -11,11 +11,13 @@ import { extractText, type MarkdownConverter } from "./extract.ts";
 import { extractLinks } from "./links.ts";
 import { absolute, htmlToText } from "./queries.ts";
 import { requireStudent } from "./roles.ts";
+import { MAX_FILE_BYTES } from "./files.ts";
+
+export { MAX_FILE_BYTES };
 
 type Json = Record<string, any>;
 
 export const WINDOW = 20_000;
-export const MAX_FILE_BYTES = 10_000_000;
 
 export interface TextWindow {
 	text: string;

@@ -27,6 +27,7 @@ These read everything else inside a course, and **only for courses where your on
 | `read_course_file` | A file's text: plain text, code, HTML, Word, PowerPoint, and PDF or Excel through Cloudflare's document converter. Up to 10 MB |
 | `get_assignment` | One assignment in full: instructions, dates, rubric, class statistics when shared, and your own submission: every attempt with its text and files, rubric marks and all comments |
 | `read_attachment` | The text of a file on your own submission, a submission comment, or a discussion or announcement post |
+| `get_raw_file` | A course, submission or post file exactly as Canvas stores it: pictures as an image, anything else (a .tgz, .zip, PDF, slides) as an embedded file with its type, size and SHA-256. Up to 10 MB |
 | `get_grades` | Course total, group weights and drop rules, and every assignment's score |
 | `list_discussions` | Discussion topics, or every announcement the course has posted |
 | `get_discussion` | A discussion or announcement with all replies as a threaded transcript |
@@ -60,6 +61,8 @@ src/canvas.ts    GET-only Canvas client (pagination, same-site checks)
 src/queries.ts   the original six questions, trimmed to useful fields
 src/roles.ts     the student-only check for course content
 src/content.ts   modules, pages, syllabus and files
+src/files.ts     the file size cap and the files Canvas lists on a submission or post
+src/raw.ts       sending a file as-is (get_raw_file)
 src/course.ts    overview, assignments and submissions, grades, people, groups, calendar, outcomes, attachments
 src/activities.ts discussions, quizzes and module items
 src/links.ts     finding linked files and pages inside course HTML

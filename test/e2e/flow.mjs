@@ -117,7 +117,7 @@ await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clien
 const tools = (await rpc("tools/list")).tools;
 assert.deepEqual(tools.map((t) => t.name).sort(), [
 	"get_assignment", "get_course_overview", "get_course_page", "get_discussion", "get_grades", "get_outcomes", "get_quiz",
-	"get_submissions", "get_syllabus", "list_announcements", "list_assignments", "list_calendar_events", "list_course_files",
+	"get_raw_file", "get_submissions", "get_syllabus", "list_announcements", "list_assignments", "list_calendar_events", "list_course_files",
 	"list_course_groups", "list_course_modules", "list_course_pages", "list_courses", "list_discussions", "list_due_soon",
 	"list_missing_submissions", "list_people", "list_quizzes", "read_attachment", "read_course_file", "read_module_item",
 ]);
@@ -149,7 +149,13 @@ const files = await call("list_course_files", { course_id: "7" });
 assert.equal(files.items[0].id, 30);
 const file = await call("read_course_file", { course_id: "7", file_id: "30" });
 assert.equal(file.items[0].text, "Demo: 40 points.\n");
-step("student-only course: modules, pages, a page, the syllabus, files and a file's text all read");
+const raw = await rpc("tools/call", { name: "get_raw_file", arguments: { course_id: "7", file_id: "30" } });
+assert.equal(raw.content[1].type, "resource");
+assert.equal(Buffer.from(raw.content[1].resource.blob, "base64").toString(), "Demo: 40 points.\n");
+assert.equal(JSON.parse(raw.content[0].text).bytes, 17);
+const rawSubmitted = await rpc("tools/call", { name: "get_raw_file", arguments: { course_id: "7", source: "submission", item_id: "1", file_id: "40" } });
+assert.equal(rawSubmitted.content[1].type, "resource");
+step("student-only course: modules, pages, a page, the syllabus, files, a file's text and a file sent as-is all read");
 
 const overview = await call("get_course_overview", { course_id: "7" });
 assert.equal(overview.items[0].navigation[1].read_with, "get_grades");
@@ -178,6 +184,7 @@ const contentTools = [
 	["get_syllabus", {}], ["list_course_files", {}], ["read_course_file", { file_id: "30" }],
 	["get_course_overview", {}], ["get_assignment", { assignment_id: "1" }],
 	["read_attachment", { source: "submission", item_id: "1", attachment_id: "40" }], ["get_grades", {}],
+	["get_raw_file", { file_id: "30" }], ["get_raw_file", { source: "submission", item_id: "1", file_id: "40" }],
 	["list_discussions", {}], ["get_discussion", { topic_id: "9" }], ["list_quizzes", {}], ["get_quiz", { quiz_id: "4" }],
 	["read_module_item", { module_id: "1", item_id: "11" }], ["list_calendar_events", {}], ["list_people", {}],
 	["list_course_groups", {}], ["get_outcomes", {}],
