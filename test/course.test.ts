@@ -364,6 +364,25 @@ test("get_quiz explains when Canvas keeps questions from students", async () => 
 	assert.match(q.questions_note, /does not show this quiz's questions/);
 });
 
+test("list_quizzes says plainly when a course has no quizzes section", async () => {
+	const { client, calls } = fake({
+		...course(7, STUDENT),
+		"/api/v1/courses/7/quizzes": () => ({ status: 404, body: { errors: [{ message: "The specified resource does not exist." }] } }),
+	});
+	const rows = (await listQuizzes(client, "7")) as any[];
+	assert.equal(rows.length, 1);
+	assert.match(rows[0].note, /no Canvas quizzes/);
+	assert.ok(calls.every((c) => (c.init.method ?? "GET") === "GET"));
+});
+
+test("list_quizzes still fails on other errors", async () => {
+	const { client } = fake({
+		...course(7, STUDENT),
+		"/api/v1/courses/7/quizzes": () => ({ status: 500, body: {} }),
+	});
+	await assert.rejects(listQuizzes(client, "7"), CanvasError);
+});
+
 // ---- module items ----
 
 test("read_module_item opens pages, files and outside tools with the right reader", async () => {

@@ -128,7 +128,19 @@ export async function getDiscussion(client: CanvasClient, courseId: string, topi
 export async function listQuizzes(client: CanvasClient, courseId: string) {
 	await requireStudent(client, courseId);
 	const id = canvasId(courseId);
-	const quizzes = await client.list<Json>(`/api/v1/courses/${id}/quizzes`);
+	let quizzes: Json[];
+	try {
+		quizzes = await client.list<Json>(`/api/v1/courses/${id}/quizzes`);
+	} catch (error) {
+		if (!(error instanceof CanvasError) || ![401, 403, 404].includes(error.status ?? 0)) throw error;
+		return [
+			{
+				note:
+					"This course has no Canvas quizzes you can see: its Quizzes section is turned off or hidden from students. " +
+					"New Quizzes, if the course uses them, are listed as assignments (list_assignments, get_assignment).",
+			},
+		];
+	}
 	return quizzes.map((q) => ({
 		id: q.id,
 		title: q.title,
