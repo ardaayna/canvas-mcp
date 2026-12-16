@@ -52,8 +52,21 @@ export function safeMimeType(...candidates: unknown[]): string {
 	return "application/octet-stream";
 }
 
-/** Base64 without Node's Buffer, so it runs the same in Workers and in tests. */
+/**
+ * Base64, using the runtime's native encoder when it has one (Uint8Array.toBase64,
+ * or Buffer under nodejs_compat): a few MB through plain JavaScript can cost more
+ * CPU time than a Worker gets.
+ */
 export function toBase64(bytes: Uint8Array): string {
+	const native = (bytes as Uint8Array & { toBase64?: () => string }).toBase64;
+	if (typeof native === "function") return native.call(bytes);
+	const B = (globalThis as { Buffer?: { from(b: ArrayBufferLike, o: number, l: number): { toString(e: string): string } } }).Buffer;
+	if (B) return B.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
+	return base64Plain(bytes);
+}
+
+/** The plain JavaScript fallback. */
+export function base64Plain(bytes: Uint8Array): string {
 	let binary = "";
 	const CHUNK = 0x8000;
 	for (let i = 0; i < bytes.length; i += CHUNK) {

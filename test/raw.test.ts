@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { CanvasClient, CanvasError } from "../src/canvas.ts";
-import { MAX_IMAGE_BYTES, fetchRawFile, rawFileContent, safeMimeType, toBase64 } from "../src/raw.ts";
+import { MAX_IMAGE_BYTES, base64Plain, fetchRawFile, rawFileContent, safeMimeType, toBase64 } from "../src/raw.ts";
 
 // These tests load only modules with no outside packages, so they run on a bare Node.
 
@@ -42,11 +42,17 @@ const fromBase64 = (s: string) => new Uint8Array(Buffer.from(s, "base64"));
 const TGZ = new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0, 0, 0, 0, 0, 0xff, ...randomBytes(3000)]);
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...randomBytes(200)]);
 
-test("toBase64 matches Node's encoder, also across chunk edges", () => {
+test("base64: the plain fallback matches Node's encoder, also across chunk edges and on a slice", () => {
 	for (const n of [0, 1, 2, 3, 0x8000 - 1, 0x8000, 0x8000 + 1, 100_000]) {
 		const b = new Uint8Array(randomBytes(n));
-		assert.equal(toBase64(b), Buffer.from(b).toString("base64"), String(n));
+		const expected = Buffer.from(b).toString("base64");
+		assert.equal(base64Plain(b), expected, String(n));
+		assert.equal(toBase64(b), expected, String(n));
 	}
+	const whole = new Uint8Array(randomBytes(50));
+	const slice = whole.subarray(7, 40);
+	assert.equal(toBase64(slice), Buffer.from(slice).toString("base64"));
+	assert.equal(base64Plain(slice), Buffer.from(slice).toString("base64"));
 });
 
 test("safeMimeType keeps plain types and falls back for odd ones", () => {
