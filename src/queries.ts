@@ -3,7 +3,8 @@
  * through CanvasClient. Results are trimmed to the fields that matter so the
  * answers stay small.
  */
-import { CanvasClient, canvasId } from "./canvas.ts";
+import { CanvasClient, canvasId, type Query } from "./canvas.ts";
+import { checkEnrollments } from "./roles.ts";
 
 type Json = Record<string, any>;
 
@@ -60,13 +61,18 @@ export interface Course {
 	term: string | null;
 	current_score: number | null;
 	current_grade: string | null;
+	/** Whether the course-content tools work here (your only role is student). */
+	content_readable: boolean;
 }
 
-export async function listCourses(client: CanvasClient): Promise<Course[]> {
-	const courses = await client.list<Json>("/api/v1/courses", {
-		enrollment_state: "active",
-		"include[]": ["total_scores", "term"],
-	});
+export const COURSE_STATES = ["active", "completed", "all"] as const;
+export type CourseState = (typeof COURSE_STATES)[number];
+
+export async function listCourses(client: CanvasClient, state: CourseState = "active"): Promise<Course[]> {
+	const query: Query = { "include[]": ["total_scores", "term"] };
+	if (state === "all") query["state[]"] = ["available", "completed"];
+	else query.enrollment_state = state;
+	const courses = await client.list<Json>("/api/v1/courses", query);
 	return courses
 		.filter((c) => c && c.id && !c.access_restricted_by_date)
 		.map((c) => {
@@ -78,6 +84,7 @@ export async function listCourses(client: CanvasClient): Promise<Course[]> {
 				term: c.term?.name ?? null,
 				current_score: enrollment.computed_current_score ?? null,
 				current_grade: enrollment.computed_current_grade ?? null,
+				content_readable: checkEnrollments(c.enrollments).allowed,
 			};
 		});
 }

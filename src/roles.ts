@@ -1,5 +1,5 @@
 /**
- * The student-only gate for course content (pages, files, modules, syllabus).
+ * The student-only gate for course content (everything inside a course).
  *
  * Every content tool calls requireStudent first, on every call, and it asks
  * Canvas fresh each time. Nothing is cached, so a role change in Canvas takes
@@ -13,6 +13,8 @@ export interface RoleCheck {
 	allowed: boolean;
 	/** Plain words for the roles found, like "student" or "TA and student". */
 	roles: string[];
+	/** True when only a finished course's completed enrollments were counted. */
+	past: boolean;
 }
 
 const ROLE_NAMES: Record<string, string> = {
@@ -24,16 +26,24 @@ const ROLE_NAMES: Record<string, string> = {
 };
 
 /**
- * Allowed only when the account has at least one active enrollment in the
- * course and every active enrollment is an ordinary student enrollment.
+ * Allowed only when the account has at least one current enrollment in the
+ * course and every one of them is an ordinary student enrollment. Current
+ * means active; when there is no active enrollment at all, a finished course's
+ * completed enrollments count instead, so past classes stay readable.
  * A student enrollment alongside any other role (TA, grader, teacher,
  * designer, observer, a custom role) is refused, because the other role can
  * see material students cannot.
  */
 export function checkEnrollments(enrollments: unknown): RoleCheck {
-	const list = Array.isArray(enrollments) ? (enrollments as Json[]) : [];
-	const active = list.filter((e) => e && (e.enrollment_state === undefined || e.enrollment_state === null || e.enrollment_state === "active"));
-	const roles = active.map((e) => {
+	const list = (Array.isArray(enrollments) ? (enrollments as Json[]) : []).filter((e) => e && typeof e === "object");
+	const isActive = (e: Json) => e.enrollment_state === undefined || e.enrollment_state === null || e.enrollment_state === "active";
+	let current = list.filter(isActive);
+	let past = false;
+	if (current.length === 0) {
+		current = list.filter((e) => e.enrollment_state === "completed");
+		past = current.length > 0;
+	}
+	const roles = current.map((e) => {
 		const type = String(e.type ?? "").replace(/Enrollment$/i, "").toLowerCase();
 		const role = e.role === undefined || e.role === null ? undefined : String(e.role);
 		if (type === "student") return role === undefined || role === "StudentEnrollment" ? "student" : role;
@@ -41,7 +51,7 @@ export function checkEnrollments(enrollments: unknown): RoleCheck {
 		return ROLE_NAMES[type] ?? (type || "unknown");
 	});
 	const allowed = roles.length > 0 && roles.every((r) => r === "student");
-	return { allowed, roles: [...new Set(roles)] };
+	return { allowed, roles: [...new Set(roles)], past };
 }
 
 /**
@@ -57,8 +67,8 @@ export async function requireStudent(client: CanvasClient, courseId: string, ext
 	if (!check.allowed) {
 		const found = check.roles.length ? check.roles.join(" and ") : "no active enrollment";
 		throw new CanvasError(
-			`Course ${id}: course content (pages, files, modules, syllabus) is only read for courses where your only role is student. ` +
-				`Canvas lists you here as: ${found}. The assignment, submission and announcement tools still work for this course.`,
+			`Course ${id}: course content is only read for courses where your only role is student. ` +
+				`Canvas lists you here as: ${found}. list_assignments, get_submissions and list_announcements still work for this course.`,
 		);
 	}
 	return course;

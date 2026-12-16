@@ -116,8 +116,10 @@ async function rpc(method, params = {}) {
 await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } });
 const tools = (await rpc("tools/list")).tools;
 assert.deepEqual(tools.map((t) => t.name).sort(), [
-	"get_course_page", "get_submissions", "get_syllabus", "list_announcements", "list_assignments", "list_course_files",
-	"list_course_modules", "list_course_pages", "list_courses", "list_due_soon", "list_missing_submissions", "read_course_file",
+	"get_assignment", "get_course_overview", "get_course_page", "get_discussion", "get_grades", "get_outcomes", "get_quiz",
+	"get_submissions", "get_syllabus", "list_announcements", "list_assignments", "list_calendar_events", "list_course_files",
+	"list_course_groups", "list_course_modules", "list_course_pages", "list_courses", "list_discussions", "list_due_soon",
+	"list_missing_submissions", "list_people", "list_quizzes", "read_attachment", "read_course_file", "read_module_item",
 ]);
 assert.ok(tools.every((t) => t.annotations?.readOnlyHint === true));
 step(`tools listed: ${tools.map((t) => t.name).join(", ")}`);
@@ -149,11 +151,38 @@ const file = await call("read_course_file", { course_id: "7", file_id: "30" });
 assert.equal(file.items[0].text, "Demo: 40 points.\n");
 step("student-only course: modules, pages, a page, the syllabus, files and a file's text all read");
 
+const overview = await call("get_course_overview", { course_id: "7" });
+assert.equal(overview.items[0].navigation[1].read_with, "get_grades");
+const assignment = await call("get_assignment", { course_id: "7", assignment_id: "1" });
+assert.match(assignment.items[0].text, /Demo your app/);
+assert.equal(assignment.items[0].links.files[0].file_id, 30);
+assert.equal(assignment.items[0].your_submission.attempts[0].files[0].id, 40);
+const report = await call("read_attachment", { course_id: "7", source: "submission", item_id: "1", attachment_id: "40" });
+assert.equal(report.items[0].text, "My demo report");
+const grades = await call("get_grades", { course_id: "7" });
+assert.equal(grades.items[0].total.current_grade, "A-");
+const discussions = await call("list_discussions", { course_id: "7" });
+assert.equal(discussions.items[0].id, 9);
+const discussion = await call("get_discussion", { course_id: "7", topic_id: "9" });
+assert.match(discussion.items[0].text, /Ada[\s\S]*Hi team/);
+assert.equal((await call("list_quizzes", { course_id: "7" })).items[0].title, "Quiz 1");
+assert.equal((await call("read_module_item", { course_id: "7", module_id: "1", item_id: "11" })).items[0].text, "Bring your laptop.");
+assert.equal((await call("list_people", { course_id: "7" })).items[0].sections[0], "002");
+assert.deepEqual((await call("list_course_groups", { course_id: "7" })).items[0].members, ["Ada"]);
+assert.ok((await call("list_calendar_events", { course_id: "7" })).items.length >= 1);
+step("student-only course: overview, an assignment with your submitted file, grades, discussions, quizzes, module items, people, groups and calendar all read");
+
 // Course 8 has a grader role too: every content tool refuses, the old tools still work
-for (const [name, args] of [
+const contentTools = [
 	["list_course_modules", {}], ["list_course_pages", {}], ["get_course_page", { page_url: "front_page" }],
 	["get_syllabus", {}], ["list_course_files", {}], ["read_course_file", { file_id: "30" }],
-]) {
+	["get_course_overview", {}], ["get_assignment", { assignment_id: "1" }],
+	["read_attachment", { source: "submission", item_id: "1", attachment_id: "40" }], ["get_grades", {}],
+	["list_discussions", {}], ["get_discussion", { topic_id: "9" }], ["list_quizzes", {}], ["get_quiz", { quiz_id: "4" }],
+	["read_module_item", { module_id: "1", item_id: "11" }], ["list_calendar_events", {}], ["list_people", {}],
+	["list_course_groups", {}], ["get_outcomes", {}],
+];
+for (const [name, args] of contentTools) {
 	const r = await rpc("tools/call", { name, arguments: { course_id: "8", ...args } });
 	assert.equal(r.isError, true, name);
 	assert.match(r.content[0].text, /only role is student/);
@@ -161,7 +190,7 @@ for (const [name, args] of [
 }
 const refused = await (await fetch(`${CANVAS}/__paths`)).json();
 assert.ok(!refused.some((p) => p.startsWith("/api/v1/courses/8/")), JSON.stringify(refused));
-step("course where you're also a grader: all six content tools refuse before asking Canvas for any content");
+step(`course where you're also a grader: all ${contentTools.length} content tools refuse before asking Canvas for any content`);
 
 const methods = await (await fetch(`${CANVAS}/__methods`)).json();
 assert.ok(methods.length > 0 && methods.every((m) => m === "GET"), JSON.stringify(methods));

@@ -96,7 +96,7 @@ test("courses include the current grade", async () => {
 			body: [{ id: 7, name: "BIO 101", course_code: "BIO101", term: { name: "Fall 2026" }, enrollments: [{ type: "student", computed_current_score: 93.5, computed_current_grade: "A" }] }],
 		}),
 	});
-	assert.deepEqual(await listCourses(client), [{ id: 7, name: "BIO 101", code: "BIO101", term: "Fall 2026", current_score: 93.5, current_grade: "A" }]);
+	assert.deepEqual(await listCourses(client), [{ id: 7, name: "BIO 101", code: "BIO101", term: "Fall 2026", current_score: 93.5, current_grade: "A", content_readable: true }]);
 	const url = new URL(calls[0].url);
 	assert.equal(url.searchParams.get("enrollment_state"), "active");
 	assert.deepEqual(url.searchParams.getAll("include[]"), ["total_scores", "term"]);

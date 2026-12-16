@@ -8,6 +8,7 @@
  */
 import { CanvasClient, CanvasError, canvasId, pageSlug } from "./canvas.ts";
 import { extractText, type MarkdownConverter } from "./extract.ts";
+import { extractLinks } from "./links.ts";
 import { absolute, htmlToText } from "./queries.ts";
 import { requireStudent } from "./roles.ts";
 
@@ -86,6 +87,7 @@ export async function getPage(client: CanvasClient, courseId: string, page: stri
 			page_url: p.url,
 			updated_at: p.updated_at ?? null,
 			html_url: absolute(client, p.html_url),
+			links: extractLinks(p.body, client.base),
 			...windowText(htmlToText(p.body, Number.MAX_SAFE_INTEGER), offset),
 		},
 	];
@@ -98,12 +100,13 @@ export async function getSyllabus(client: CanvasClient, courseId: string, offset
 		{
 			course_id: course.id,
 			course: course.name,
+			links: extractLinks(course.syllabus_body, client.base),
 			...(text ? windowText(text, offset) : { text: "", note: "This course has no syllabus text in Canvas. Look in its modules or files." }),
 		},
 	];
 }
 
-function compactFile(client: CanvasClient, f: Json) {
+function compactFile(client: CanvasClient, f: Json, folders?: Map<number, string>) {
 	return {
 		id: f.id,
 		name: f.display_name ?? f.filename,
@@ -111,6 +114,7 @@ function compactFile(client: CanvasClient, f: Json) {
 		size: f.size ?? null,
 		updated_at: f.updated_at ?? f.modified_at ?? null,
 		folder_id: f.folder_id ?? null,
+		...(folders ? { folder: folders.get(f.folder_id) ?? null } : {}),
 		locked: Boolean(f.locked_for_user || f.hidden_for_user),
 	};
 }
@@ -123,7 +127,15 @@ export async function listFiles(client: CanvasClient, courseId: string, search?:
 		order: "desc",
 		search_term: search && search.trim().length >= 2 ? search.trim().slice(0, 100) : undefined,
 	});
-	return files.map((f) => compactFile(client, f));
+	// Folder names help tell slides from homework; a course may hide its folders, so this is optional.
+	let folders: Map<number, string> | undefined;
+	try {
+		const list = await client.list<Json>(`/api/v1/courses/${id}/folders`);
+		folders = new Map(list.map((d) => [d.id, String(d.full_name ?? d.name ?? "").replace(/^course files\/?/, "") || "/"]));
+	} catch (error) {
+		if (!(error instanceof CanvasError)) throw error;
+	}
+	return files.map((f) => compactFile(client, f, folders));
 }
 
 export async function readFile(

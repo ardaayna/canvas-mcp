@@ -72,9 +72,9 @@ test("role gate: custom student-type roles, test student and no enrollment are r
 	assert.equal(checkEnrollments(undefined).allowed, false);
 });
 
-test("role gate: only active enrollments count", () => {
-	assert.equal(checkEnrollments([{ type: "student", enrollment_state: "completed" }]).allowed, false);
+test("role gate: only current enrollments count", () => {
 	assert.equal(checkEnrollments([...STUDENT, { type: "ta", enrollment_state: "deleted" }]).allowed, true);
+	assert.equal(checkEnrollments([...STUDENT, { type: "ta", enrollment_state: "completed" }]).allowed, true, "a finished TA role does not count while a student one is active");
 });
 
 test("requireStudent asks Canvas on every call, with no caching", async () => {

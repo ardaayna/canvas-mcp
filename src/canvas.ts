@@ -49,7 +49,8 @@ export function fileHostAllowed(host: string): boolean {
 	);
 }
 
-const DOWNLOAD_PATH = /^\/(courses\/[0-9]{1,20}\/)?files\/[0-9]{1,20}\/download$/;
+// Course files, and the user files Canvas keeps for submissions, comments and discussion posts.
+const DOWNLOAD_PATH = /^\/((courses|users|groups)\/[0-9]{1,20}\/)?files\/[0-9]{1,20}\/download$/;
 const MAX_REDIRECTS = 4;
 
 export interface Download {
